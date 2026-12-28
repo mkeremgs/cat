@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Linda's Shift</title>
+<meta name="claude:search" content="A phone-friendly restaurant mini-game about Linda, a cat who waits tables. Tap to serve soup, coffee and fish, nap to recover energy, and keep her from getting sick as the rush gets busier. A time-management arcade game.">
+<meta name="theme-color" content="#1f2742">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M8 30V6l18 12h12L56 6v24z' fill='%23f29a3a'/%3E%3Ccircle cx='32' cy='36' r='24' fill='%23f29a3a'/%3E%3Ccircle cx='23' cy='33' r='4' fill='%231f2742'/%3E%3Ccircle cx='41' cy='33' r='4' fill='%231f2742'/%3E%3Cpath d='M28 43h8l-4 5z' fill='%23e4572e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{
+  color-scheme:dark;
+  --night:#1f2742; --teal:#2f7a74; --butter:#ffc857; --tomato:#e4572e; --paper:#fff6e4; --ink:#33231c;
+  --display:"Lilita One","Arial Rounded MT Bold",system-ui,sans-serif;
+  --body:"Nunito",system-ui,sans-serif;
+}
+/* Layout: one full-screen canvas, with paper "menu cards" over it for start, pause and game over */
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--night);color:var(--paper);font-family:var(--body);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:relative;width:100%;height:100%;max-width:560px;margin:0 auto}
+#game{display:block;width:100%;height:100%;touch-action:none}
+.screen{position:absolute;inset:0;display:flex;padding:16px;overflow-y:auto;background:rgba(20,25,44,.82)}
+.screen[hidden]{display:none}
+.card{margin:auto;width:100%;max-width:340px;background:var(--paper);color:var(--ink);border-radius:22px;padding:20px 20px 18px;
+  text-align:center;border:4px solid var(--butter);box-shadow:0 10px 0 rgba(0,0,0,.25)}
+h1{font:400 40px/1 var(--display);color:var(--tomato);text-wrap:balance}
+.card p{font-weight:600;font-size:15px;line-height:1.4;margin-top:8px}
+.card canvas{display:block;margin:8px auto 0}
+ul{list-style:none;text-align:left;margin-top:12px}
+li{display:flex;gap:10px;align-items:center;font-weight:600;font-size:14px;line-height:1.3;padding:7px 0;border-top:2px dashed #e8d5ae}
+li canvas{flex:none;margin:0}
+button{display:block;width:100%;margin-top:14px;padding:14px;border:0;border-radius:14px;background:var(--tomato);color:var(--paper);
+  font:400 24px var(--display);box-shadow:0 5px 0 #a8391c;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 #a8391c}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+dl div{background:#f6e6c2;border-radius:10px;padding:8px 4px;display:flex;flex-direction:column-reverse}
+dt{font-size:12px;font-weight:800}
+dd{font:400 24px var(--display);color:var(--teal);font-variant-numeric:tabular-nums}
+@media (max-height:700px){
+  .screen{padding:10px}.card{padding:12px 16px}h1{font-size:30px}.card p{font-size:13px;margin-top:6px}
+  #startArt{display:none!important}ul{margin-top:6px}li{font-size:12.5px;padding:4px 0}button{margin-top:9px;padding:10px;font-size:20px}
+  #overArt{transform:scale(.85);margin:-4px auto -10px}
+}
+</style>
+<main id="stage">
+  <canvas id="game" aria-label="Linda's restaurant. Tap food stations and customers to serve."></canvas>
+
+  <section class="screen" id="startScreen">
+    <div class="card">
+      <h1>Linda's Shift</h1>
+      <canvas id="startArt" width="120" height="96" aria-hidden="true"></canvas>
+      <p>The customers won't stop coming and Linda is one tired cat.</p>
+      <ul>
+        <li><canvas data-icon="soup" width="34" height="34"></canvas>Tap a dish, then tap the customer who wants it.</li>
+        <li><canvas data-icon="queue" width="34" height="34"></canvas>Linda carries 2 dishes. Taps line up, so plan ahead.</li>
+        <li><canvas data-icon="milk" width="34" height="34"></canvas>Nap in her bed or grab milk to get energy back.</li>
+        <li><canvas data-icon="sick" width="34" height="34"></canvas>If her energy runs out, she gets sick. Game over.</li>
+      </ul>
+      <button id="startBtn">Clock in</button>
+    </div>
+  </section>
+
+  <section class="screen" id="pauseScreen" hidden>
+    <div class="card">
+      <h1>Break time</h1>
+      <p>Linda is leaning on the counter. The clock is stopped.</p>
+      <button id="resumeBtn">Back to work</button>
+      <button id="restartBtn">Start over</button>
+    </div>
+  </section>
+
+  <section class="screen" id="overScreen" hidden>
+    <div class="card">
+      <h1>Linda got sick</h1>
+      <canvas id="overArt" width="220" height="130" aria-hidden="true"></canvas>
+      <p id="overText"></p>
+      <dl>
+        <div><dt>tips</dt><dd id="sTips">0</dd></div>
+        <div><dt>served</dt><dd id="sServed">0</dd></div>
+        <div><dt>shift</dt><dd id="sTime">0:00</dd></div>
+      </dl>
+      <p id="bestText"></p>
+      <button id="againBtn">Try another shift</button>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+/* ============ SETTINGS: change these numbers to make the game easier or harder ============ */
+const CFG = {
+  walkSpeed: 290,        // how fast Linda walks when rested
+  drainStart: 0.85,      // energy lost per second at the start
+  drainGrowth: 1 / 105,  // extra drain added for every second of the shift
+  walkCost: 0.004,       // energy lost per pixel walked
+  angryCost: 8,          // energy lost when a customer storms out
+  napRate: 17,           // energy gained per second of napping (gets weaker the more she naps)
+  milkGain: 13,          // energy from a saucer of milk
+  firstSpawnGap: 5.0,    // seconds between customers at the start
+  minSpawnGap: 1.8,      // fastest the customers ever arrive
+  startPatience: 28,     // seconds a customer waits at the start
+  minPatience: 14,       // least patient they ever get
+  trayPower: 2           // how many dishes Linda can carry
+};
+const PHASES = [
+  { at: 0,   name: 'Opening time',     sky: '#8fd0e8' },
+  { at: 40,  name: 'Lunch rush',       sky: '#ffd98a' },
+  { at: 90,  name: 'Dinner rush',      sky: '#f08a6b' },
+  { at: 150, name: 'Midnight madness', sky: '#2a2f62' },
+  { at: 240, name: 'Nobody goes home', sky: '#4b1f4f' }
+];
+
+/* ============ SETUP ============ */
+const $ = id => document.getElementById(id);
+const canvas = $('game');
+let ctx = canvas.getContext('2d');
+const W = 390;
+let H = 700, scale = 1, offX = 0, offY = 0, dpr = 1;
+
+function resize() {
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  if (!cw || !ch) return;
+  dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  canvas.width = Math.round(cw * dpr);
+  canvas.height = Math.round(ch * dpr);
+  H = Math.max(640, Math.min(860, W * ch / cw));
+  scale = Math.min(cw / W, ch / H);
+  offX = (cw - W * scale) / 2;
+  offY = (ch - H * scale) / 2;
+}
+window.addEventListener('resize', resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+
+function store(key, value) {           // saving can fail in private mode, so wrap it
+  try {
+    if (value === undefined) return localStorage.getItem(key);
+    localStorage.setItem(key, value);
+  } catch (e) { return null; }
+}
+
+/* ============ SOUND (made by code, no audio files) ============ */
+let audio = null, muted = store('linda-muted') === '1';
+function unlockAudio() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+  } catch (e) { audio = null; }
+}
+function tone(freq, dur, type = 'sine', vol = 0.12, delay = 0, slideTo = 0) {
+  if (!audio || muted) return;
+  const t = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.destination);
+  o.start(t); o.stop(t + dur);
+}
+const sfx = {
+  tap:   () => tone(420, .06, 'triangle', .08),
+  pick:  () => tone(520, .1, 'triangle', .12, 0, 780),
+  serve: () => { tone(660, .12); tone(880, .18, 'sine', .12, .09); },
+  nope:  () => tone(200, .15, 'square', .06),
+  angry: () => tone(190, .35, 'sawtooth', .1, 0, 90),
+  milk:  () => { tone(500, .1); tone(750, .1, 'sine', .12, .07); tone(1000, .2, 'sine', .12, .14); },
+  mouse: () => tone(1500, .12, 'square', .05, 0, 2300),
+  meow:  () => { tone(620, .18, 'sawtooth', .06, 0, 900); tone(900, .3, 'sawtooth', .05, .17, 480); },
+  yawn:  () => tone(520, .7, 'sine', .08, 0, 210),
+  phase: () => [523, 659, 784].forEach((f, i) => tone(f, .16, 'square', .05, i * .1)),
+  over:  () => [440, 370, 311, 220].forEach((f, i) => tone(f, .4, 'triangle', .12, i * .28))
+};
+function buzz(ms) { try { if (navigator.vibrate && !muted) navigator.vibrate(ms); } catch (e) {} }
+
+/* ============ POSITIONS ============ */
+const STATIONS = [
+  { id: 'soup',   label: 'Soup',   x: 53 },
+  { id: 'coffee', label: 'Coffee', x: 148 },
+  { id: 'fish',   label: 'Fish',   x: 243 },
+  { id: 'bed',    label: 'Nap',    x: 338 }
+];
+function tablePos(i) {
+  const top = 212, bottom = H - 196;
+  return { x: i % 2 ? 278 : 80, y: top + Math.floor(i / 2) * (bottom - top) / 2 };
+}
+function spot(action) {                // where Linda stands to do something
+  if (action.kind === 'table') { const p = tablePos(action.id); return { x: action.id % 2 ? 214 : 150, y: p.y + 30 }; }
+  if (action.kind === 'milk') return S.milk ? { x: S.milk.x, y: milkY() + 12 } : { x: S.x, y: S.y };
+  return { x: STATIONS.find(s => s.id === action.id).x, y: H - 134 };
+}
+const milkY = () => tablePos(S.milk.row * 2).y + 4;
+
+/* ============ GAME STATE ============ */
+let S, floaters = [];
+function newState() {
+  return {
+    mode: 'menu', t: 0, energy: 100, tips: 0, served: 0, lost: 0, streak: 0,
+    x: 195, y: H - 134, face: 1, step: 0, moving: false,
+    queue: [], tray: [], tables: [null, null, null, null, null, null],
+    spawnIn: 0.6, napping: false, napTime: 0, napTotal: 0,
+    dozing: 0, dozeIn: 7, milk: null, milkIn: 14, mouse: null, mouseIn: 32,
+    phase: 0, banner: 2, shake: 0, learned: false
+  };
+}
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const say = (text, x, y, color = '#fff6e4') => floaters.push({ text, x, y, color, life: 1.2 });
+
+function spawnCustomer() {
+  const free = S.tables.map((c, i) => c ? -1 : i).filter(i => i >= 0);
+  if (!free.length) return;
+  const dishes = ['soup', 'coffee', 'fish'];
+  const doubleChance = S.t < 35 ? 0 : S.t < 100 ? 0.25 : 0.45;
+  const want = [pick(dishes)];
+  if (Math.random() < doubleChance) want.push(pick(dishes));
+  const patience = Math.max(CFG.minPatience, CFG.startPatience - S.t * 0.065) + (want.length - 1) * 5;
+  S.tables[pick(free)] = { animal: pick(['dog', 'bunny', 'bear', 'frog', 'pig']), want, size: want.length,
+    pat: patience, max: patience, state: 'wait', timer: 0 };
+}
+
+/* ============ UPDATE: runs every frame ============ */
+function update(dt) {
+  floaters.forEach(f => { f.life -= dt; f.y -= 28 * dt; });
+  floaters = floaters.filter(f => f.life > 0);
+  if (S.mode !== 'play') return;
+  S.t += dt;
+  S.banner = Math.max(0, S.banner - dt);
+  S.shake = Math.max(0, S.shake - dt);
+
+  const next = PHASES[S.phase + 1];
+  if (next && S.t >= next.at) { S.phase++; S.banner = 2.2; sfx.phase(); }
+
+  // customers arrive
+  S.spawnIn -= dt;
+  if (S.spawnIn <= 0) {
+    spawnCustomer();
+    S.spawnIn = Math.max(CFG.minSpawnGap, CFG.firstSpawnGap - S.t * 0.022) * rand(0.8, 1.2);
+  }
+  // customers wait, eat, leave
+  S.tables.forEach((c, i) => {
+    if (!c) return;
+    const p = tablePos(i);
+    if (c.state === 'wait') {
+      c.pat -= dt;
+      if (c.pat <= 0) {
+        c.state = 'angry'; c.timer = 0.9;
+        S.energy -= CFG.angryCost; S.lost++; S.streak = 0; S.shake = 0.3;
+        say('-' + CFG.angryCost + ' energy', p.x, p.y - 50, '#ff8a70');
+        sfx.angry(); buzz(80);
+      }
+    } else {
+      c.timer -= dt;
+      if (c.timer <= 0) S.tables[i] = null;
+    }
+  });
+
+  updateExtras(dt);
+  updateLinda(dt);
+
+  S.energy -= (CFG.drainStart + S.t * CFG.drainGrowth) * (S.napping ? 0.25 : 1) * dt;
+  S.energy = Math.min(100, S.energy);
+  if (S.energy <= 0) endGame();
+}
+
+function updateExtras(dt) {
+  if (S.milk) { S.milk.life -= dt; if (S.milk.life <= 0) S.milk = null; }
+  else if ((S.milkIn -= dt) <= 0) {
+    S.milk = { x: 197, row: Math.floor(Math.random() * 3), life: 8 };
+    S.milkIn = rand(17, 26);
+  }
+  if (S.mouse) {
+    S.mouse.x += S.mouse.dir * 85 * dt;
+    if (S.mouse.x < -30 || S.mouse.x > W + 30) {
+      S.tables.forEach(c => { if (c && c.state === 'wait') c.pat -= c.max * 0.2; });
+      say('Eek! A mouse!', W / 2, S.mouse.y - 20, '#ff8a70');
+      S.mouse = null;
+    }
+  } else if ((S.mouseIn -= dt) <= 0) {
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    S.mouse = { x: dir > 0 ? -20 : W + 20, y: tablePos(pick([0, 2])).y + 52, dir };
+    S.mouseIn = rand(20, 34);
+    sfx.mouse();
+  }
+}
+
+function updateLinda(dt) {
+  S.moving = false;
+  if (S.dozing > 0) { S.dozing -= dt; return; }
+
+  // very tired cats nod off
+  if (S.energy < 30 && !S.napping && (S.dozeIn -= dt) <= 0) {
+    S.dozing = 2.4; S.dozeIn = rand(6, 10);
+    say('Tap Linda to wake her!', W / 2, S.y - 90, '#ffc857');
+    sfx.yawn();
+    return;
+  }
+
+  if (S.napping) {
+    const power = Math.max(0.3, 1 / (1 + S.napTotal / 18));   // each nap helps a bit less
+    S.energy += CFG.napRate * power * dt;
+    S.napTime += dt; S.napTotal += dt;
+    const wantsToLeave = S.queue.length > 1 && S.napTime > 1.2;
+    if (S.energy >= 100 || wantsToLeave) stopNap();
+    return;
+  }
+
+  const action = S.queue[0];
+  if (!action) return;
+  if (action.kind === 'milk' && !S.milk) { S.queue.shift(); return; }
+  const to = spot(action), dx = to.x - S.x, dy = to.y - S.y, dist = Math.hypot(dx, dy);
+  const speed = CFG.walkSpeed * (0.55 + 0.45 * Math.min(1, Math.max(0, S.energy) / 70));
+  const move = speed * dt;
+  if (dist > move) {
+    S.x += dx / dist * move; S.y += dy / dist * move;
+    S.energy -= move * CFG.walkCost;
+    S.step += dt * speed / 18; S.moving = true;
+    if (Math.abs(dx) > 4) S.face = Math.sign(dx);
+  } else {
+    S.x = to.x; S.y = to.y;
+    arrive(action);
+  }
+}
+
+function stopNap() {
+  S.napping = false;
+  if (S.queue[0] && S.queue[0].id === 'bed') S.queue.shift();
+}
+
+function arrive(action) {
+  if (action.kind === 'bed') { S.napping = true; S.napTime = 0; return; }  // stays first in the queue
+  S.queue.shift();
+  if (action.kind === 'station') {
+    if (S.tray.length >= CFG.trayPower) S.tray.shift();    // full tray: swap out the oldest dish
+    S.tray.push(action.id); sfx.pick();
+  } else if (action.kind === 'milk') {
+    S.energy = Math.min(100, S.energy + CFG.milkGain);
+    say('+' + CFG.milkGain + ' energy', S.x, S.y - 90, '#9ff0a8');
+    S.milk = null; sfx.milk();
+  } else if (action.kind === 'table') {
+    serve(action.id);
+  }
+}
+
+function serve(i) {
+  const c = S.tables[i], p = tablePos(i);
+  if (!c || c.state !== 'wait') return;
+  let gave = 0;
+  for (let k = c.want.length - 1; k >= 0; k--) {
+    const at = S.tray.indexOf(c.want[k]);
+    if (at >= 0) { S.tray.splice(at, 1); c.want.splice(k, 1); gave++; }
+  }
+  if (!gave) { say(S.tray.length ? 'Not my order!' : 'Tray is empty', p.x + 30, p.y - 56); sfx.nope(); return; }
+  if (c.want.length) { c.pat = Math.min(c.max, c.pat + 5); say('One more!', p.x + 30, p.y - 56); sfx.pick(); return; }
+  const tip = c.size * 5 + Math.round(6 * Math.max(0, c.pat / c.max)) + Math.min(10, S.streak);
+  S.tips += tip; S.served++; S.streak++; S.learned = true;
+  S.energy = Math.min(100, S.energy + 2);
+  c.state = 'eating'; c.timer = 1.3;
+  say('+$' + tip + (S.streak > 2 ? '  x' + S.streak + '!' : ''), p.x, p.y - 58, '#ffc857');
+  sfx.serve();
+}
+
+/* ============ INPUT ============ */
+function press(x, y) {
+  if (S.mode !== 'play') return;
+  if (y < 62 && x > 298) {
+    if (x > 344) { muted = !muted; store('linda-muted', muted ? '1' : '0'); }
+    else pauseGame();
+    return;
+  }
+  if (S.dozing > 0 && Math.hypot(x - S.x, y - (S.y - 35)) < 55) { S.dozing = 0; say('Meow!', S.x, S.y - 90); sfx.meow(); return; }
+  if (S.mouse && Math.hypot(x - S.mouse.x, y - S.mouse.y) < 38) {
+    S.tips += 5; say('Shoo! +$5', S.mouse.x, S.mouse.y - 18, '#ffc857'); S.mouse = null; sfx.meow(); return;
+  }
+  if (S.milk && Math.hypot(x - S.milk.x, y - milkY()) < 28) return order({ kind: 'milk', id: 'milk' });
+  if (y > H - 126) {
+    const s = STATIONS[Math.max(0, Math.min(3, Math.floor((x - 5) / 95)))];
+    return order({ kind: s.id === 'bed' ? 'bed' : 'station', id: s.id });
+  }
+  for (let i = 0; i < 6; i++) {
+    const p = tablePos(i);
+    if (x > p.x - 48 && x < p.x + 100 && y > p.y - 66 && y < p.y + 38 && S.tables[i]) return order({ kind: 'table', id: i });
+  }
+}
+
+function order(action) {
+  if (S.napping) { if (action.kind === 'bed') return; stopNap(); }
+  const last = S.queue[S.queue.length - 1];
+  if (last && last.id === action.id && action.kind !== 'station') return;  // ignore accidental double taps
+  if (S.queue.length >= 5) return;
+  S.queue.push(action); sfx.tap();
+}
+
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  unlockAudio();
+  const r = canvas.getBoundingClientRect();
+  press((e.clientX - r.left - offX) / scale, (e.clientY - r.top - offY) / scale);
+});
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'play') pauseGame(); });
+
+/* ============ SCREENS ============ */
+function show(id) { ['startScreen', 'pauseScreen', 'overScreen'].forEach(s => $(s).hidden = s !== id); }
+function startGame() { unlockAudio(); S = newState(); S.mode = 'play'; floaters = []; show(null); sfx.meow(); }
+function pauseGame() { S.mode = 'pause'; show('pauseScreen'); }
+function endGame() {
+  S.mode = 'over'; S.energy = 0;
+  sfx.over(); buzz(300);
+  const best = Number(store('linda-best')) || 0;
+  if (S.tips > best) store('linda-best', S.tips);
+  $('sTips').textContent = '$' + S.tips;
+  $('sServed').textContent = S.served;
+  $('sTime').textContent = clock(S.t);
+  $('bestText').textContent = S.tips > best ? 'New best shift!' : 'Your best: $' + best;
+  $('overText').textContent = S.t < 60 ? 'She barely got her apron on. Off to bed with soup.'
+    : S.t < 150 ? 'A solid effort. The doctor says rest and warm milk.'
+    : 'What a legendary shift. She has earned a week in bed.';
+  drawSickScene();
+  setTimeout(() => { if (S.mode === 'over') show('overScreen'); }, 700);
+}
+const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+$('startBtn').onclick = startGame;
+$('againBtn').onclick = startGame;
+$('restartBtn').onclick = startGame;
+$('resumeBtn').onclick = () => { unlockAudio(); S.mode = 'play'; show(null); };
+
+/* ============ DRAWING HELPERS ============ */
+function box(x, y, w, h, r, fill, stroke, lw = 2) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function oval(x, y, rx, ry, fill) {
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7);
+  ctx.fillStyle = fill; ctx.fill();
+}
+function poly(points, fill) {
+  ctx.beginPath(); points.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+}
+function line(x1, y1, x2, y2, color, w = 2) {
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.stroke();
+}
+function curve(x1, y1, cx, cy, x2, y2, color, w = 2) {
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx, cy, x2, y2);
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.stroke();
+}
+function text(str, x, y, size, color, align = 'center', display = true) {
+  ctx.font = display ? `${size}px "Lilita One", "Arial Rounded MT Bold", sans-serif` : `800 ${size}px Nunito, system-ui, sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.fillStyle = color; ctx.fillText(str, x, y);
+}
+
+function drawFood(type, x, y, s = 1, now = 0) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  if (type === 'soup') {
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI); ctx.fillStyle = '#e4572e'; ctx.fill();
+    oval(0, 0, 13, 4.5, '#fff6e4'); oval(0, 0, 10.5, 3, '#f59a23');
+    oval(-3, 0, 2, 1.2, '#4f9d45'); oval(4, -.5, 1.6, 1, '#4f9d45');
+    const w = Math.sin(now * 4) * 2;
+    curve(-4, -6, -7 + w, -10, -3, -14, 'rgba(120,120,130,.7)', 1.6);
+    curve(4, -6, 1 + w, -10, 5, -14, 'rgba(120,120,130,.7)', 1.6);
+  } else if (type === 'coffee') {
+    ctx.beginPath(); ctx.arc(10, 1, 5, -1.6, 1.6); ctx.strokeStyle = '#2f7a74'; ctx.lineWidth = 3; ctx.stroke();
+    box(-10, -8, 20, 18, 5, '#2f7a74');
+    oval(0, -7, 9, 3.2, '#fff6e4'); oval(0, -7, 7, 2.2, '#6b3f22');
+    curve(0, -11, -4 + Math.sin(now * 5) * 2, -14, 1, -17, 'rgba(120,120,130,.7)', 1.6);
+  } else if (type === 'fish') {
+    oval(0, 6, 16, 5, '#fff6e4'); oval(0, 5.5, 12, 3.2, '#e8d5ae');
+    poly([[6, 0], [15, -7], [15, 6]], '#4a86c5');
+    oval(-2, 0, 11, 6.5, '#5b9bd8');
+    oval(-7, -1.5, 1.7, 1.7, '#1f2742');
+    curve(-2, -4, 1, 0, -2, 4, '#3a6fa8', 1.4);
+  }
+  ctx.restore();
+}
+
+function drawMilk(x, y, s = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  oval(0, 5, 15, 7, '#7fc8e8'); oval(0, 2, 13, 5.5, '#4a9cc4'); oval(0, 2.5, 11, 4, '#ffffff');
+  ctx.restore();
+}
+
+/* Linda. (x, y) is between her feet. mood: happy, tired, exhausted, asleep, sick */
+function drawLinda(x, y, s, mood, step, moving, face) {
+  const fur = mood === 'sick' ? '#cdb45a' : '#f29a3a', dark = '#c96d1f', cream = '#fff0d6', ink = '#2b1c14';
+  const bob = moving ? Math.abs(Math.sin(step)) * -3 : 0;
+  const droop = mood === 'exhausted' || mood === 'sick' ? 4 : mood === 'tired' ? 1.5 : 0;
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  oval(0, 0, 20, 5, 'rgba(0,0,0,.18)');
+  ctx.translate(0, bob);
+  const wag = Math.sin(step / 2) * 5;
+  curve(-12 * face, -10, -34 * face, -12, -27 * face + wag, -34 + droop * 4, fur, 7);
+  const lift = moving ? Math.sin(step) * 3 : 0;
+  oval(-7, -2 - Math.max(0, lift), 6.5, 4, cream); oval(7, -2 - Math.max(0, -lift), 6.5, 4, cream);
+  oval(0, -18, 15, 17, fur);
+  box(-10, -28, 20, 23, 6, '#e4572e');
+  box(-6, -16, 12, 7, 2, '#fff6e4');
+
+  ctx.translate(0, droop);
+  const ear = droop * 1.8;
+  poly([[-18, -48], [-17 - ear, -71 + ear * 1.4], [-4, -59]], fur);
+  poly([[18, -48], [17 + ear, -71 + ear * 1.4], [4, -59]], fur);
+  poly([[-15, -53], [-14.5 - ear, -65 + ear], [-8, -58]], '#f7b7a3');
+  poly([[15, -53], [14.5 + ear, -65 + ear], [8, -58]], '#f7b7a3');
+  oval(0, -44, 20, 17.5, fur);
+  line(0, -61, 0, -55, dark, 2.6); line(-6, -59.5, -5, -55, dark, 2.2); line(6, -59.5, 5, -55, dark, 2.2);
+  oval(0, -37, 11, 8, cream);
+  // bow
+  poly([[12, -60], [5, -66], [6, -55]], '#2f7a74'); poly([[12, -60], [20, -63], [17, -53]], '#2f7a74');
+  oval(12, -60, 3, 3, '#ffc857');
+
+  if (mood === 'asleep') {
+    curve(-12, -46, -8, -42, -4, -46, ink, 2.2); curve(4, -46, 8, -42, 12, -46, ink, 2.2);
+  } else if (mood === 'sick') {
+    [-8, 8].forEach(ex => { line(ex - 3, -49, ex + 3, -43, ink, 2); line(ex + 3, -49, ex - 3, -43, ink, 2); });
+    oval(-14, -39, 4, 2.5, '#8fae4a'); oval(14, -39, 4, 2.5, '#8fae4a');
+  } else {
+    [-8, 8].forEach(ex => {
+      oval(ex, -46, 3.6, 4.6, ink); oval(ex - 1, -48, 1.3, 1.5, '#fff');
+      if (mood !== 'happy') {                                  // heavy eyelids
+        const lid = mood === 'tired' ? 4.5 : 6;
+        box(ex - 4.5, -51.5, 9, lid, 1, fur); line(ex - 4.5, -51.5 + lid, ex + 4.5, -51.5 + lid, ink, 1.6);
+      }
+      if (mood === 'exhausted') curve(ex - 4, -40.5, ex, -38, ex + 4, -40.5, '#9a5a8a', 1.6);
+    });
+    if (mood === 'happy') { oval(-14, -39, 3.5, 2.2, '#f7887a'); oval(14, -39, 3.5, 2.2, '#f7887a'); }
+  }
+  poly([[-2.8, -40], [2.8, -40], [0, -36.8]], '#d9534f');
+  if (mood === 'happy') { curve(0, -37, -2, -32, -6, -34.5, ink, 1.5); curve(0, -37, 2, -32, 6, -34.5, ink, 1.5); }
+  else if (mood === 'exhausted') oval(0, -32.5, 3, 3.4, '#7a2f22');
+  else if (mood === 'sick') curve(-5, -31, 0, -35, 5, -31, ink, 1.6);
+  else line(-4, -33.5, 4, -33.5, ink, 1.5);
+  [-1, 1].forEach(d => { line(11 * d, -38, 25 * d, -41 + droop, '#7a5138', 1); line(11 * d, -35, 24 * d, -33 + droop, '#7a5138', 1); });
+  if (mood === 'exhausted') { oval(-21, -52, 2.8, 3.8, '#7fd3f2'); poly([[-23.4, -53.5], [-21, -59], [-18.6, -53.5]], '#7fd3f2'); }
+  ctx.restore();
+}
+
+function drawCustomer(c, x, y, now) {
+  const colors = { dog: '#b98255', bunny: '#e9e4ef', bear: '#8a5a3b', frog: '#6fb95a', pig: '#f4a3b0' };
+  const col = colors[c.animal], ink = '#2b1c14';
+  const mood = c.state === 'angry' ? 'angry' : c.state === 'eating' ? 'happy' : c.pat / c.max > 0.55 ? 'happy' : c.pat / c.max > 0.25 ? 'meh' : 'angry';
+  ctx.save(); ctx.translate(x + (c.state === 'wait' && c.pat < 4 ? Math.sin(now * 30) * 1.5 : 0), y);
+  oval(0, 6, 17, 16, col);
+  if (c.animal === 'dog') { oval(-17, -20, 7, 14, '#7a4f30'); oval(17, -20, 7, 14, '#7a4f30'); }
+  if (c.animal === 'bunny') { oval(-8, -40, 5.5, 17, col); oval(8, -40, 5.5, 17, col); oval(-8, -40, 2.5, 11, '#f4a3b0'); oval(8, -40, 2.5, 11, '#f4a3b0'); }
+  if (c.animal === 'bear') { oval(-13, -34, 7.5, 7.5, col); oval(13, -34, 7.5, 7.5, col); }
+  if (c.animal === 'pig') { poly([[-17, -26], [-15, -42], [-4, -35]], col); poly([[17, -26], [15, -42], [4, -35]], col); }
+  if (c.animal === 'frog') { oval(-9, -35, 7, 7, col); oval(9, -35, 7, 7, col); }
+  oval(0, -20, 18, 16, col);
+  const ey = c.animal === 'frog' ? -35 : -23;
+  if (c.animal === 'frog') { oval(-9, ey, 4, 4, '#fff'); oval(9, ey, 4, 4, '#fff'); }
+  oval(-7, ey, 2.4, 2.8, ink); oval(7, ey, 2.4, 2.8, ink);
+  if (mood === 'angry') { line(-12, ey - 7, -4, ey - 3.5, ink, 2); line(12, ey - 7, 4, ey - 3.5, ink, 2); }
+  if (c.animal === 'pig') { oval(0, -16, 7, 5, '#e07f90'); oval(-2.5, -16, 1.2, 1.8, ink); oval(2.5, -16, 1.2, 1.8, ink); }
+  else if (c.animal !== 'frog') { oval(0, -14, 8, 6, '#fff0d6'); oval(0, -17, 3, 2.2, ink); }
+  const my = -9;
+  if (mood === 'happy') curve(-5, my, 0, my + 5, 5, my, ink, 1.6);
+  else if (mood === 'meh') line(-4, my + 1, 4, my + 1, ink, 1.6);
+  else curve(-5, my + 3, 0, my - 2, 5, my + 3, ink, 1.6);
+  ctx.restore();
+}
+
+/* ============ DRAW THE SCENE ============ */
+function mood() {
+  if (S.mode === 'over') return 'sick';
+  if (S.napping || S.dozing > 0) return 'asleep';
+  return S.energy > 60 ? 'happy' : S.energy > 30 ? 'tired' : 'exhausted';
+}
+
+function drawRoom(now) {
+  box(-200, -200, W + 400, H + 400, 0, '#1f2742');
+  box(0, 92, W, 66, 0, '#2f7a74');
+  for (let x = 6; x < W; x += 24) line(x, 100, x, 150, 'rgba(255,255,255,.07)', 6);
+  const sky = PHASES[S.phase].sky;
+  [14, 306].forEach(x => {
+    box(x, 104, 70, 40, 8, sky, '#fff6e4', 4);
+    if (S.phase >= 3) { oval(x + 50, 117, 7, 7, '#fff6e4'); oval(x + 16, 130, 1.5, 1.5, '#fff'); oval(x + 30, 113, 1.5, 1.5, '#fff'); }
+    else oval(x + 50, 118, 8, 8, '#fff3b0');
+    line(x + 35, 106, x + 35, 142, '#fff6e4', 3);
+  });
+  box(100, 107, 190, 34, 10, '#1f2742', '#ffc857', 3);
+  text(PHASES[S.phase].name, 195, 125, 19, '#ffc857');
+  // floor
+  const top = 152, size = 39;
+  box(0, top, W, H - top, 0, '#f3e1bd');
+  ctx.fillStyle = '#e9cf9c';
+  for (let r = 0; top + r * size < H; r++)
+    for (let c = r % 2; c < 10; c += 2) ctx.fillRect(c * size, top + r * size, size, size);
+  box(0, top, W, 8, 0, '#8c4a2f');
+}
+
+function drawTables(now) {
+  S.tables.forEach((c, i) => {
+    const p = tablePos(i);
+    box(p.x - 18, p.y - 30, 36, 40, 10, '#8c4a2f');              // chair
+    if (c) drawCustomer(c, p.x, p.y, now);
+    oval(p.x, p.y + 30, 34, 7, 'rgba(0,0,0,.14)');
+    box(p.x - 5, p.y + 14, 10, 18, 3, '#6d3822');
+    oval(p.x, p.y + 14, 40, 13, '#a85a38'); oval(p.x, p.y + 11, 40, 13, '#c9744a');
+    if (c && c.state === 'eating') { drawFood('soup', p.x - 10, p.y + 8, .8, now); drawFood('fish', p.x + 14, p.y + 6, .7, now); }
+  });
+}
+
+function drawBubbles(now) {
+  S.tables.forEach((c, i) => {
+    if (!c || c.state !== 'wait') return;
+    const p = tablePos(i), n = c.want.length, x = p.x + 24, y = p.y - 60, w = n * 34 + 8, frac = Math.max(0, c.pat / c.max);
+    const urgent = frac < 0.25 && Math.sin(now * 12) > 0;
+    poly([[x + 8, y + 34], [x - 1, y + 46], [x + 20, y + 36]], '#fff');
+    box(x, y, w, 40, 11, urgent ? '#ffd9d0' : '#fff', '#33231c', 2);
+    c.want.forEach((d, k) => drawFood(d, x + 21 + k * 34, y + 20, .95, now));
+    box(x + 3, y + 43, w - 6, 7, 3.5, '#33231c');
+    box(x + 4, y + 44, (w - 8) * frac, 5, 2.5, frac > .55 ? '#57b85a' : frac > .25 ? '#ffb020' : '#e4572e');
+  });
+}
+
+function drawCounter(now) {
+  const y = H - 128;
+  box(0, y, W, 128, 0, '#8c4a2f');
+  box(0, y, W, 9, 0, '#c9744a');
+  STATIONS.forEach(s => {
+    const x = s.x - 43, bed = s.id === 'bed';
+    box(x, y + 17, 86, 100, 14, bed ? '#4a4f8a' : '#fff6e4', '#33231c', 3);
+    if (bed) {
+      oval(s.x, y + 68, 32, 17, '#e4572e'); oval(s.x, y + 63, 25, 11, '#ffc857');
+      text('z z', s.x + 14, y + 38, 17, '#fff6e4');
+    } else drawFood(s.id, s.x, y + 60, 2, now);
+    text(s.label, s.x, y + 101, 18, bed ? '#fff6e4' : '#33231c');
+  });
+}
+
+function drawQueue() {
+  const seen = {};
+  S.queue.forEach((a, i) => {
+    let x, y;
+    if (a.kind === 'table') { const p = tablePos(a.id); x = p.x - 34; y = p.y - 2; }
+    else if (a.kind === 'milk') { if (!S.milk) return; x = S.milk.x + 14; y = milkY() - 14; }
+    else { x = STATIONS.find(s => s.id === a.id).x - 30; y = H - 98; }
+    const n = seen[a.id] = (seen[a.id] || 0) + 1;
+    x += (n - 1) * 20;
+    oval(x, y, 11, 11, '#1f2742'); oval(x, y, 9, 9, '#ffc857');
+    text(String(i + 1), x, y + 1, 13, '#1f2742');
+  });
+}
+
+function drawLindaAndTray(now) {
+  if (S.napping) {
+    const bx = STATIONS[3].x;
+    oval(bx, H - 132, 34, 12, '#e4572e');
+    drawLinda(bx, H - 132, 1, 'asleep', 0, false, 1);
+    text('Z', bx - 30, H - 195 - Math.sin(now * 3) * 4, 20, '#1f2742');
+    text('z', bx - 42, H - 215 - Math.sin(now * 3 + 1) * 4, 15, '#1f2742');
+    return;
+  }
+  drawLinda(S.x, S.y, 1, mood(), S.step, S.moving, S.face);
+  if (S.dozing > 0) text('Zzz  tap!', S.x, S.y - 82 + Math.sin(now * 6) * 3, 17, '#e4572e');
+  if (S.tray.length) {
+    const tired = Math.max(0, 1 - S.energy / 60);
+    const tilt = Math.sin(now * (S.moving ? 9 : 3)) * (0.03 + tired * 0.2);
+    ctx.save(); ctx.translate(S.x + S.face * 30, S.y - 34); ctx.rotate(tilt);
+    box(-29, 6, 58, 6, 3, '#aab4c4', '#33231c', 1.5);
+    S.tray.forEach((d, k) => drawFood(d, -14 + k * 28, -5, .9, now));
+    ctx.restore();
+    oval(S.x + S.face * 18, S.y - 23, 6, 5, '#fff0d6');
+  }
+}
+
+function drawExtras(now) {
+  if (S.milk && (S.milk.life > 2.5 || Math.sin(now * 14) > 0)) {
+    oval(S.milk.x, milkY(), 21 + Math.sin(now * 5) * 2, 17, 'rgba(255,255,255,.65)');
+    drawMilk(S.milk.x, milkY() - 2);
+    text('milk', S.milk.x, milkY() + 17, 12, '#2f5f7a');
+  }
+  if (S.mouse) {
+    const m = S.mouse, d = m.dir;
+    curve(m.x - 12 * d, m.y + 2, m.x - 26 * d, m.y - 8 + Math.sin(now * 20) * 4, m.x - 34 * d, m.y + 3, '#d98c8c', 2.5);
+    oval(m.x, m.y, 15, 10, '#8d8f9c'); oval(m.x + 11 * d, m.y + 1, 9, 7, '#8d8f9c');
+    oval(m.x + 6 * d, m.y - 9, 6, 6, '#d98c8c'); oval(m.x + 14 * d, m.y - 2, 2, 2, '#1f2742'); oval(m.x + 20 * d, m.y + 2, 2.4, 2.4, '#d98c8c');
+  }
+}
+
+function drawHud(now) {
+  box(0, 0, W, 92, 0, '#1f2742');
+  oval(38, 44, 30, 30, '#fff6e4');
+  ctx.save(); ctx.beginPath(); ctx.arc(38, 44, 30, 0, 7); ctx.clip();
+  drawLinda(38, 80, .92, mood() === 'asleep' ? 'asleep' : mood(), 0, false, 1);
+  ctx.restore();
+
+  const e = Math.max(0, S.energy) / 100, low = e < 0.3;
+  text(low ? "Linda's fading!" : "Linda's energy", 80, 18, 15, low ? '#ff8a70' : '#fff6e4', 'left');
+  box(78, 30, 210, 24, 12, '#0f1428', '#fff6e4', 2);
+  if (e > 0) box(81, 33, Math.max(8, 204 * e), 18, 9, e > .6 ? '#57b85a' : e > .3 ? '#ffb020' : (Math.sin(now * 10) > 0 ? '#e4572e' : '#ff8a70'));
+  text('$' + S.tips, 80, 74, 22, '#ffc857', 'left');
+  text('served ' + S.served, 160, 74, 14, '#fff6e4', 'left', false);
+  text(clock(S.t), 286, 74, 14, '#fff6e4', 'right', false);
+
+  box(304, 14, 38, 38, 10, '#39446e');
+  box(315, 24, 5, 18, 2, '#fff6e4'); box(326, 24, 5, 18, 2, '#fff6e4');
+  box(347, 14, 38, 38, 10, '#39446e');
+  poly([[355, 28], [360, 28], [368, 21], [368, 45], [360, 38], [355, 38]], '#fff6e4');
+  if (muted) line(354, 22, 378, 44, '#ff8a70', 3.5);
+  else { curve(372, 27, 377, 33, 372, 39, '#fff6e4', 2); curve(375, 23, 383, 33, 375, 43, '#fff6e4', 2); }
+}
+
+function render(now) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(offX, offY); ctx.scale(scale, scale);
+  if (S.shake > 0) ctx.translate(Math.sin(now * 60) * 4 * S.shake / .3, 0);
+  drawRoom(now);
+  drawTables(now);
+  drawExtras(now);
+  drawCounter(now);
+  drawLindaAndTray(now);
+  drawBubbles(now);
+  drawQueue();
+
+  // tiredness closes in around the edges, like heavy eyelids
+  if (S.mode === 'play' && S.energy < 45) {
+    const strength = (45 - Math.max(0, S.energy)) / 45;
+    const g = ctx.createRadialGradient(W / 2, H / 2, 150, W / 2, H / 2, H * .66);
+    g.addColorStop(0, 'rgba(25,15,45,0)');
+    g.addColorStop(1, `rgba(25,15,45,${strength * (.75 + Math.sin(now * 2.5) * .15)})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 92, W, H - 92);
+  }
+  drawHud(now);
+  floaters.forEach(f => {
+    ctx.globalAlpha = Math.min(1, f.life * 2);
+    ctx.font = '19px "Lilita One", sans-serif';
+    const half = ctx.measureText(f.text).width / 2 + 6, x = Math.max(half, Math.min(W - half, f.x));
+    ctx.lineWidth = 5; ctx.strokeStyle = '#1f2742'; ctx.lineJoin = 'round'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.strokeText(f.text, x, f.y); text(f.text, x, f.y, 19, f.color);
+    ctx.globalAlpha = 1;
+  });
+  if (S.mode === 'play' && !S.learned && S.tables.some(c => c && c.state === 'wait')) {
+    const has = S.tables.some(c => c && c.want.some(d => S.tray.includes(d)));
+    box(62, 105, 266, 38, 19, '#e4572e', '#fff6e4', 3);
+    text(has ? 'Now tap the customer' : 'Tap their dish below', 195, 125, 19, '#fff6e4');
+  }
+  if (S.mode === 'play' && S.banner > 0 && S.phase > 0) {
+    box(40, H / 2 - 34, 310, 62, 18, '#e4572e', '#fff6e4', 4);
+    text(PHASES[S.phase].name + '!', 195, H / 2 - 2, 28, '#fff6e4');
+  }
+}
+
+/* ============ SMALL PICTURES ON THE MENU CARDS ============ */
+function paint(el, draw) {             // draw on another canvas using the same helpers
+  const main = ctx, r = 2.5, w = el.dataset.w || (el.dataset.w = el.width), h = el.dataset.h || (el.dataset.h = el.height);
+  el.width = w * r; el.height = h * r; el.style.width = w + 'px'; el.style.height = h + 'px';
+  ctx = el.getContext('2d'); ctx.scale(r, r);
+  draw();
+  ctx = main;
+}
+function drawMenuArt() {
+  paint($('startArt'), () => drawLinda(60, 90, 1.3, 'happy', 0, false, 1));
+  document.querySelectorAll('[data-icon]').forEach(el => paint(el, () => {
+    const k = el.dataset.icon;
+    if (k === 'soup') drawFood('soup', 17, 20, 1.2);
+    if (k === 'milk') drawMilk(17, 17, 1.1);
+    if (k === 'queue') { [['1', 11, 12], ['2', 23, 23]].forEach(([n, x, y]) => { oval(x, y, 10, 10, '#ffc857'); text(n, x, y + 1, 13, '#1f2742'); }); }
+    if (k === 'sick') drawLinda(17, 45, .62, 'sick', 0, false, 1);
+  }));
+}
+function drawSickScene() {
+  paint($('overArt'), () => {
+    box(20, 70, 180, 52, 16, '#4a4f8a'); box(34, 62, 60, 30, 14, '#fff');
+    drawLinda(70, 108, 1.15, 'sick', 0, false, 1);
+    box(62, 88, 140, 36, 14, '#e4572e');
+    for (let x = 80; x < 196; x += 26) oval(x, 106, 4, 4, '#ffc857');
+    ctx.save(); ctx.translate(78, 74); ctx.rotate(-.35); box(0, -3, 30, 6, 3, '#fff', '#33231c', 1.2); oval(30, 0, 5, 5, '#e4572e'); ctx.restore();
+    box(55, 25, 30, 15, 7, '#7fd3f2', '#33231c', 1.5);
+    drawFood('soup', 178, 62, 1.5);
+  });
+}
+
+/* ============ MAIN LOOP ============ */
+let last = 0;
+function frame(ms) {
+  const dt = Math.min(0.05, (ms - last) / 1000 || 0);
+  last = ms;
+  update(dt);
+  render(ms / 1000);
+  requestAnimationFrame(frame);
+}
+function boot(saved) {
+  resize();
+  S = saved && saved.tables ? saved : newState();
+  if (S.mode === 'play' || S.mode === 'pause') pauseGame();
+  else { S.mode = 'menu'; show('startScreen'); }
+  drawMenuArt();
+  requestAnimationFrame(frame);
+}
+if (document.fonts) document.fonts.ready.then(() => drawMenuArt()).catch(() => {});
+window.claude?.hot?.snapshot?.(() => S);
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
+</script>
+</body>
+</html>
